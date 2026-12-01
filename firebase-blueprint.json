@@ -1,0 +1,342 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated DeepGuard AI analyst profile stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified user email address."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name shown in workspace."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["analyst", "admin"],
+          "description": "Access role; client creation restricted to analyst."
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional team or lab name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AnalysisRecord": {
+      "title": "AnalysisRecord",
+      "description": "Multimodal media inspection & deepfake detection result record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["video", "audio", "image"]
+        },
+        "modalityMode": {
+          "type": "string",
+          "enum": ["video", "image", "audio", "multimodal", "url", "live-frame"]
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "detectedFormat": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "sourceUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2048
+        },
+        "modelStatus": {
+          "type": "string",
+          "enum": ["MODEL_NOT_CONFIGURED", "VALIDATED_MODEL_ACTIVE", "PARTIAL_MODEL_COVERAGE"]
+        },
+        "classification": {
+          "type": "string",
+          "enum": [
+            "MODEL_NOT_CONFIGURED",
+            "Likely Real",
+            "Potentially Manipulated",
+            "Inconclusive"
+          ]
+        },
+        "isManipulated": {
+          "type": "boolean"
+        },
+        "realProbability": {
+          "type": "number"
+        },
+        "fakeProbability": {
+          "type": "number"
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "visualScore": {
+          "type": "number"
+        },
+        "audioScore": {
+          "type": "number"
+        },
+        "avSyncScore": {
+          "type": "number"
+        },
+        "processingTimeMs": {
+          "type": "number"
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "geminiContextSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "analystNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "fileName",
+        "mediaType",
+        "modalityMode",
+        "modelStatus",
+        "classification",
+        "isManipulated",
+        "explanation",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReportRecord": {
+      "title": "ReportRecord",
+      "description": "Metadata for exported forensic PDF/JSON/Markdown assessment reports.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "analysisId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "format": {
+          "type": "string",
+          "enum": ["pdf", "json", "markdown"]
+        },
+        "modelStatus": {
+          "type": "string",
+          "enum": ["MODEL_NOT_CONFIGURED", "VALIDATED_MODEL_ACTIVE", "PARTIAL_MODEL_COVERAGE"]
+        },
+        "classification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "analysisId",
+        "userId",
+        "fileName",
+        "format",
+        "modelStatus",
+        "classification",
+        "createdAt"
+      ]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Workspace detection engine and model registry settings per user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visualModelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "visualModelConfigured": {
+          "type": "boolean"
+        },
+        "visualEndpointUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512
+        },
+        "audioModelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "audioModelConfigured": {
+          "type": "boolean"
+        },
+        "audioEndpointUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512
+        },
+        "avSyncModelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "avSyncModelConfigured": {
+          "type": "boolean"
+        },
+        "avSyncEndpointUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512
+        },
+        "geminiContextEnabled": {
+          "type": "boolean"
+        },
+        "maxUploadMb": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "visualModelName",
+        "visualModelConfigured",
+        "audioModelName",
+        "audioModelConfigured",
+        "avSyncModelName",
+        "avSyncModelConfigured",
+        "geminiContextEnabled",
+        "maxUploadMb",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles keyed by Firebase Auth UID."
+    },
+    "/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AnalysisRecord" },
+      "description": "User-owned media verification and deepfake detection records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportRecord" },
+      "description": "Exported forensic report metadata linked to parent analyses."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "User-scoped model registry and detection engine configuration."
+    }
+  }
+}

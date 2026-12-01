@@ -1,0 +1,6 @@
+{
+  "name": "DeepGuard AI",
+  "description": "A Multimodal Deepfake Detection System Using Audio-Visual Deep Learning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,76 @@
+﻿# Node dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+
+# Python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Datasets and generated training data
+dataset/
+training/audio_features/
+training/audio_wav/
+training/audio_extraction_test/
+training/face_frames_full/
+training/frames_full/
+training/frames_pilot/
+training/frames_pilot_balanced/
+training/preview_frames/
+training/model_output/*
+!training/model_output/best_resnet18.pth
+!training/model_output/best_audio_cnn.pth
+
+# Generated data files
+training/**/*.npy
+training/**/*.npz
+training/**/*.csv
+
+# Media test files
+*.mp4
+*.mov
+*.avi
+*.wav
+*.mp3
+
+# Backups and damaged files
+backup_before_frontend_cleanup/
+*.backup
+*.bak
+*.damaged
+
+# Model checkpoints
+*.pth
+*.pt
+*.ckpt
+
+# Logs
+*.log
+firebase-debug.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Broken and alternate server files
+/server.ts
+/server.ts.new
+/server.ts.damaged
+
+# Local README backup
+Readme.backup.md
+
+# Allow required inference model weights to be committed through Git LFS
+!training/model_output/best_resnet18.pth
+!training/model_output/best_audio_cnn.pth
