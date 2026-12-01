@@ -74,3 +74,6 @@ Readme.backup.md
 # Allow required inference model weights to be committed through Git LFS
 !training/model_output/best_resnet18.pth
 !training/model_output/best_audio_cnn.pth
+
+# Local README backup
+Readme_backup.md
