@@ -10,6 +10,7 @@ export const ALLOWED_MEDIA_EXTENSIONS = new Set([
   'mov',
   'avi',
   'mkv',
+  'webm',
   'mp3',
   'wav',
   'jpg',
@@ -17,17 +18,39 @@ export const ALLOWED_MEDIA_EXTENSIONS = new Set([
   'png',
 ]);
 
-export const RESTRICTED_STREAMING_DOMAINS = [
-  'youtube.com',
-  'youtu.be',
-  'instagram.com',
-  'tiktok.com',
-  'facebook.com',
-  'fb.watch',
-  'x.com',
-  'twitter.com',
-  'vimeo.com',
-];
+export type SupportedUrlSource =
+  | 'youtube'
+  | 'instagram'
+  | 'facebook'
+  | 'tiktok'
+  | 'vimeo'
+  | 'twitter'
+  | 'direct';
+
+export function classifySupportedMediaUrl(parsed: URL): SupportedUrlSource {
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const matchesDomain = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+  if (matchesDomain('youtube.com') || matchesDomain('youtu.be')) {
+    return 'youtube';
+  }
+  if (matchesDomain('instagram.com')) {
+    return 'instagram';
+  }
+  if (matchesDomain('facebook.com') || matchesDomain('fb.watch')) {
+    return 'facebook';
+  }
+  if (matchesDomain('tiktok.com')) {
+    return 'tiktok';
+  }
+  if (matchesDomain('vimeo.com')) {
+    return 'vimeo';
+  }
+  if (matchesDomain('x.com') || matchesDomain('twitter.com')) {
+    return 'twitter';
+  }
+  return 'direct';
+}
 
 export interface ValidatedMediaFile {
   mediaType: MediaType;
@@ -134,15 +157,6 @@ export async function assertSafePublicHttpUrl(rawUrl: string): Promise<URL> {
     unbracketedHost === 'metadata'
   ) {
     throw new Error('Access to internal, loopback, or metadata hostnames is blocked.');
-  }
-
-  const restrictedMatch = RESTRICTED_STREAMING_DOMAINS.find(
-    (domain) => unbracketedHost === domain || unbracketedHost.endsWith(`.${domain}`)
-  );
-  if (restrictedMatch) {
-    throw new Error(
-      `Restricted platform domain (${restrictedMatch}) is not supported. Supply a direct publicly accessible media file URL.`
-    );
   }
 
   if (net.isIP(unbracketedHost)) {
@@ -383,24 +397,24 @@ export function validateMediaBuffer(
     };
   }
 
-  if (ext === 'mkv') {
-    const isMkv =
+  if (ext === 'mkv' || ext === 'webm') {
+    const isEbml =
       buffer.length >= 4 &&
       buffer[0] === 0x1a &&
       buffer[1] === 0x45 &&
       buffer[2] === 0xdf &&
       buffer[3] === 0xa3;
-    if (!isMkv) {
-      throw new Error('File signature mismatch: invalid Matroska EBML header.');
+    if (!isEbml) {
+      throw new Error(`File signature mismatch: invalid ${ext.toUpperCase()} EBML header.`);
     }
     return {
       mediaType: 'video',
       extension: ext,
-      detectedFormat: 'MKV',
-      mimeType: 'video/x-matroska',
+      detectedFormat: ext.toUpperCase(),
+      mimeType: ext === 'webm' ? 'video/webm' : 'video/x-matroska',
       sizeBytes,
       sha256,
-      structuralMetadata: { container: 'Matroska/EBML' },
+      structuralMetadata: { container: ext === 'webm' ? 'WebM/EBML' : 'Matroska/EBML' },
     };
   }
 

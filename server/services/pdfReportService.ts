@@ -16,6 +16,21 @@ export interface PdfReportInput {
   visualScore?: number | null;
   audioScore?: number | null;
   avSyncScore?: number | null;
+  avSyncOffsetMs?: number | null;
+  avSyncOffsetFrames?: number | null;
+  avSyncConfidence?: number | null;
+  avSyncDistance?: number | null;
+  avSyncHasFace?: boolean | null;
+  avSyncTrackCount?: number | null;
+  avSyncAdvisoryOnly?: boolean;
+  avSyncStatus?: string | null;
+  avSyncInterpretation?: string | null;
+  avSyncModelVersion?: string | null;
+  avSyncProvider?: string | null;
+  visualModelVersion?: string | null;
+  visualProvider?: string | null;
+  audioModelVersion?: string | null;
+  audioProvider?: string | null;
   processingTimeMs?: number | null;
   explanation: string;
   geminiContextSummary?: string | null;
@@ -73,25 +88,70 @@ export function generatePdfForensicReport(data: PdfReportInput): Promise<Buffer>
     doc.fontSize(12).fillColor('#0F172A').text('2. Detection Model Assessment');
     doc.moveDown(0.4);
     const fmtScore = (val?: number | null) =>
-      typeof val === 'number' ? `${val.toFixed(1)}%` : 'Unavailable (MODEL_NOT_CONFIGURED)';
+      typeof val === 'number' && Number.isFinite(val)
+        ? `${val.toFixed(1)}%`
+        : 'Unavailable';
+
+    const fmtNum = (val?: number | null, digits = 3, suffix = '') =>
+      typeof val === 'number' && Number.isFinite(val)
+        ? `${val.toFixed(digits)}${suffix}`
+        : 'N/A';
+
+    const avSyncInterpretation =
+      data.avSyncInterpretation ||
+      (typeof data.avSyncOffsetFrames === 'number' && Number.isFinite(data.avSyncOffsetFrames)
+        ? data.avSyncOffsetFrames < 0
+          ? 'Audio delayed relative to video (25 FPS = 40 ms/frame)'
+          : data.avSyncOffsetFrames > 0
+            ? 'Audio advanced relative to video (25 FPS = 40 ms/frame)'
+            : 'Estimated offset is near zero (25 FPS = 40 ms/frame)'
+        : 'N/A');
 
     const scoreRows: Array<[string, string]> = [
       ['Overall Classification', data.classification],
       ['Overall Confidence', fmtScore(data.confidence)],
       ['Real Probability', fmtScore(data.realProbability)],
       ['Fake Probability', fmtScore(data.fakeProbability)],
-      ['Visual Detection (ResNet18)', fmtScore(data.visualScore)],
-      ['Audio Detection (CNN Spectrogram)', fmtScore(data.audioScore)],
-      ['Audio-Visual Synchronization', fmtScore(data.avSyncScore)],
       [
-        'Processing Latency',
-        typeof data.processingTimeMs === 'number' ? `${data.processingTimeMs} ms` : 'N/A',
+        `Visual Detection (${data.visualModelVersion || 'ResNet18'})`,
+        `${fmtScore(data.visualScore)}${data.visualProvider ? ` · ${data.visualProvider}` : ''}`,
       ],
+      [
+        `Audio Detection (${data.audioModelVersion || 'AudioCNN'})`,
+        `${fmtScore(data.audioScore)}${data.audioProvider ? ` · ${data.audioProvider}` : ''}`,
+      ],
+      ['Processing Latency', typeof data.processingTimeMs === 'number' && Number.isFinite(data.processingTimeMs) ? `${data.processingTimeMs} ms` : 'N/A'],
     ];
     doc.fontSize(9.5).fillColor('#334155');
     for (const [label, value] of scoreRows) {
       doc.text(`${label}: ${value}`);
     }
+    doc.moveDown(0.8);
+
+    // AV-Sync Advisory Section
+    doc.fontSize(12).fillColor('#0F172A').text('2b. Audio-Visual Synchronization (Advisory Only)');
+    doc.moveDown(0.35);
+    const avSyncRows: Array<[string, string]> = [
+      ['AV-Sync Status', data.avSyncStatus || (typeof data.avSyncOffsetMs === 'number' ? 'available' : 'N/A')],
+      ['Synchronization Offset (ms)', fmtNum(data.avSyncOffsetMs, 2, ' ms')],
+      ['Offset (frames @ 25 FPS = 40 ms/frame)', fmtNum(data.avSyncOffsetFrames, 2)],
+      ['Offset Interpretation', avSyncInterpretation],
+      ['SyncNet Raw Confidence', fmtNum(data.avSyncConfidence, 4)],
+      ['SyncNet Distance', fmtNum(data.avSyncDistance, 4)],
+      ['Face Detection Status', data.avSyncHasFace === true ? 'Detected' : data.avSyncHasFace === false ? 'Not detected' : 'N/A'],
+      ['Track Count', typeof data.avSyncTrackCount === 'number' && Number.isFinite(data.avSyncTrackCount) ? String(data.avSyncTrackCount) : 'N/A'],
+      ['Model Version & Provider', `${data.avSyncModelVersion || 'SyncNet pretrained v2'} · ${data.avSyncProvider || 'local_syncnet'}`],
+    ];
+    doc.fontSize(9.5).fillColor('#334155');
+    for (const [label, value] of avSyncRows) {
+      doc.text(`${label}: ${value}`);
+    }
+    doc.moveDown(0.4);
+    doc.fontSize(8).fillColor('#64748B').text(
+      'Advisory Notice: SyncNet is an audio-visual correspondence and offset estimator, not a fake/real classifier. ' +
+        'Negative offset = audio delayed relative to video; Positive offset = audio advanced relative to video (25 FPS = 40 ms/frame). ' +
+        'Excluded from fake/real classification fusion.'
+    );
     doc.moveDown(1);
 
     // Explanation

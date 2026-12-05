@@ -60,7 +60,7 @@ export async function analyzeMediaByUrl(params: {
       audioEndpointUrl: settings?.audioEndpointUrl || undefined,
       avSyncEndpointUrl: settings?.avSyncEndpointUrl || undefined,
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(600_000),
   });
 
   const body = await res.json().catch(() => null);

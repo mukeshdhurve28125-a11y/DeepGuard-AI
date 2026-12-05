@@ -72,7 +72,7 @@ function sanitizeEnvEndpoint(raw: string | undefined | null): string | null {
 function parseTimeoutMs(raw: string | undefined, fallbackMs: number): number {
   if (!raw) return fallbackMs;
   const parsed = Number.parseInt(raw.trim(), 10);
-  if (!Number.isFinite(parsed) || parsed < 1000 || parsed > 120_000) {
+  if (!Number.isFinite(parsed) || parsed < 1000 || parsed > 600_000) {
     return fallbackMs;
   }
   return parsed;
@@ -143,7 +143,7 @@ export function getModelRegistrySnapshot(
         : null,
       configuredEndpoint: visualEndpoint,
       healthCheckUrl: visualHealthUrl,
-      timeoutMs: parseTimeoutMs(process.env.DEEPGUARD_VISUAL_MODEL_TIMEOUT_MS, 30_000),
+      timeoutMs: parseTimeoutMs(process.env.DEEPGUARD_VISUAL_MODEL_TIMEOUT_MS, 300_000),
       apiKeyConfigured: Boolean(getServerModelApiKey('visual')),
       lastCheckedAt: now,
       healthCheck: {
@@ -180,7 +180,7 @@ export function getModelRegistrySnapshot(
         : null,
       configuredEndpoint: audioEndpoint,
       healthCheckUrl: audioHealthUrl,
-      timeoutMs: parseTimeoutMs(process.env.DEEPGUARD_AUDIO_MODEL_TIMEOUT_MS, 30_000),
+      timeoutMs: parseTimeoutMs(process.env.DEEPGUARD_AUDIO_MODEL_TIMEOUT_MS, 300_000),
       apiKeyConfigured: Boolean(getServerModelApiKey('audio')),
       lastCheckedAt: now,
       healthCheck: {
@@ -217,7 +217,7 @@ export function getModelRegistrySnapshot(
         : null,
       configuredEndpoint: avSyncEndpoint,
       healthCheckUrl: avSyncHealthUrl,
-      timeoutMs: parseTimeoutMs(process.env.DEEPGUARD_AVSYNC_MODEL_TIMEOUT_MS, 45_000),
+      timeoutMs: parseTimeoutMs(process.env.DEEPGUARD_AVSYNC_MODEL_TIMEOUT_MS, 600_000),
       apiKeyConfigured: Boolean(getServerModelApiKey('av_sync')),
       lastCheckedAt: now,
       healthCheck: {

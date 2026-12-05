@@ -101,9 +101,15 @@ export interface ValidatedAudioOutput {
 }
 
 export interface ValidatedAVSyncOutput {
-  avSyncScore: number;
+  status?: 'available' | 'no_track';
   syncOffsetMs: number | null;
+  syncOffsetFrames: number | null;
   confidence: number | null;
+  distance: number | null;
+  hasFace: boolean;
+  trackCount: number;
+  advisoryOnly: true;
+  interpretation?: string | null;
   modelVersion: string | null;
   provider: string | null;
   avSyncSeries: ValidatedAVSyncPoint[];
@@ -515,39 +521,61 @@ export function validateAVSyncModelResponse(
   if (!isPlainObject(payload)) {
     return { ok: false, reason: 'AV-Sync inference response must be a JSON object.' };
   }
-
-  const rawPrimary = payload.av_sync_score !== undefined ? payload.av_sync_score : payload.score;
-  const scoreRes = validateScoreValue(rawPrimary, 'av_sync_score', payload.score_scale);
-  if (!scoreRes.ok) return scoreRes;
-
-  let confidence: number | null = null;
-  if (payload.confidence !== undefined && payload.confidence !== null) {
-    const confRes = validateScoreValue(payload.confidence, 'confidence', payload.score_scale);
-    if (!confRes.ok) return confRes;
-    confidence = confRes.data;
+  if (payload.advisory_only !== true) {
+    return { ok: false, reason: 'SyncNet response must explicitly declare advisory_only=true.' };
   }
 
-  let syncOffsetMs: number | null = null;
-  if (payload.sync_offset_ms !== undefined && payload.sync_offset_ms !== null) {
-    const offset = asFiniteNumber(payload.sync_offset_ms);
-    if (offset === null) {
-      return { ok: false, reason: 'Field "sync_offset_ms" must be a finite number.' };
-    }
-    syncOffsetMs = Number(offset.toFixed(2));
+  const readFinite = (field: string): ValidationResult<number | null> => {
+    const raw = payload[field];
+    if (raw === undefined || raw === null) return { ok: true, data: null };
+    const value = asFiniteNumber(raw);
+    if (value === null) return { ok: false, reason: `Field "${field}" must be a finite number.` };
+    return { ok: true, data: Number(value.toFixed(4)) };
+  };
+
+  const offsetMs = readFinite('sync_offset_ms');
+  if (!offsetMs.ok) return offsetMs;
+  const offsetFrames = readFinite('sync_offset_frames');
+  if (!offsetFrames.ok) return offsetFrames;
+  const confidence = readFinite('confidence');
+  if (!confidence.ok) return confidence;
+  const distance = readFinite('distance');
+  if (!distance.ok) return distance;
+
+  if (confidence.data !== null && confidence.data < 0) {
+    return { ok: false, reason: 'Field "confidence" cannot be negative.' };
+  }
+  if (distance.data !== null && distance.data < 0) {
+    return { ok: false, reason: 'Field "distance" cannot be negative.' };
+  }
+  if (typeof payload.has_face !== 'boolean') {
+    return { ok: false, reason: 'Field "has_face" must be a boolean.' };
+  }
+  if (!Number.isInteger(payload.track_count) || (payload.track_count as number) < 0) {
+    return { ok: false, reason: 'Field "track_count" must be a non-negative integer.' };
   }
 
   const seriesRes = validateAVSyncSeries(payload.av_sync_series);
   if (!seriesRes.ok) return seriesRes;
-
   const tsRes = validateSuspiciousTimestamps(payload.suspicious_timestamps);
   if (!tsRes.ok) return tsRes;
+
+  const rawStatus = asNonEmptyString(payload.status, 32)?.toLowerCase();
+  const status: ValidatedAVSyncOutput['status'] =
+    rawStatus === 'no_track' ? 'no_track' : rawStatus === 'available' ? 'available' : undefined;
 
   return {
     ok: true,
     data: {
-      avSyncScore: scoreRes.data,
-      syncOffsetMs,
-      confidence,
+      ...(status ? { status } : {}),
+      syncOffsetMs: offsetMs.data,
+      syncOffsetFrames: offsetFrames.data,
+      confidence: confidence.data,
+      distance: distance.data,
+      hasFace: payload.has_face,
+      trackCount: payload.track_count as number,
+      advisoryOnly: true,
+      interpretation: asNonEmptyString(payload.interpretation, 240),
       modelVersion: asNonEmptyString(payload.model_version ?? payload.version, 64),
       provider: asNonEmptyString(payload.provider, 96),
       avSyncSeries: seriesRes.data,
@@ -557,7 +585,8 @@ export function validateAVSyncModelResponse(
 }
 
 export function validateModelHealthResponse(
-  payload: unknown
+  payload: unknown,
+  modality?: ModalityKey
 ): ValidationResult<ValidatedHealthPayload> {
   if (!isPlainObject(payload)) {
     return { ok: false, reason: 'Health endpoint returned non-object JSON payload.' };
@@ -597,14 +626,37 @@ export function validateModelHealthResponse(
     };
   }
 
+  // Check per-modality readiness fields exposed by the Python FastAPI /health endpoint
+  const modalityModelField =
+    modality === 'visual'
+      ? asNonEmptyString(payload.visual_model, 64)
+      : modality === 'audio'
+        ? asNonEmptyString(payload.audio_model, 64)
+        : modality === 'av_sync'
+          ? asNonEmptyString(payload.syncnet_model, 64)
+          : null;
+
+  if (modalityModelField && modalityModelField.toLowerCase() === 'not_loaded') {
+    availability = 'UNAVAILABLE';
+  }
+
+  const reportedProvider = asNonEmptyString(payload.provider ?? payload.service, 96);
+  const reportedVersion = asNonEmptyString(
+    payload.version ?? payload.model_version ?? modalityModelField,
+    64
+  );
+
   return {
     ok: true,
     data: {
       availability,
-      reportedStatus: rawStatus || (readyFlag ? 'ready' : 'unavailable'),
-      provider: asNonEmptyString(payload.provider, 96),
-      version: asNonEmptyString(payload.version ?? payload.model_version, 64),
-      modality: asNonEmptyString(payload.modality, 32),
+      reportedStatus:
+        availability === 'UNAVAILABLE' && modalityModelField === 'not_loaded'
+          ? 'not_loaded'
+          : rawStatus || (readyFlag ? 'ready' : 'unavailable'),
+      provider: reportedProvider,
+      version: reportedVersion,
+      modality: asNonEmptyString(payload.modality, 32) ?? modality ?? null,
       ready: availability === 'AVAILABLE',
     },
   };

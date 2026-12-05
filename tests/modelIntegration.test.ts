@@ -21,7 +21,12 @@ import {
   validateVisualModelResponse,
 } from '../server/engine/contracts.ts';
 import { runMultimodalDetectionPipeline } from '../server/engine/multimodalFusion.ts';
-import { validateMediaBuffer } from '../server/utils/security.ts';
+import {
+  classifySupportedMediaUrl,
+  assertSafePublicHttpUrl,
+  validateMediaBuffer,
+} from '../server/utils/security.ts';
+import { generatePdfForensicReport } from '../server/services/pdfReportService.ts';
 
 // Minimal valid 1x1 PNG binary buffer
 const SAMPLE_PNG_BUFFER = Buffer.from(
@@ -38,6 +43,25 @@ const SAMPLE_MP4_BUFFER = Buffer.concat([
 ]);
 
 const passthroughValidator = async (raw: string): Promise<URL> => new URL(raw);
+
+test('URL analysis: public platform hosts are classified for yt-dlp extraction', () => {
+  assert.equal(
+    classifySupportedMediaUrl(new URL('https://www.youtube.com/watch?v=jNQXAC9IVRw')),
+    'youtube'
+  );
+  assert.equal(
+    classifySupportedMediaUrl(new URL('https://youtu.be/jNQXAC9IVRw')),
+    'youtube'
+  );
+  assert.equal(
+    classifySupportedMediaUrl(new URL('https://www.instagram.com/reel/example')),
+    'instagram'
+  );
+  assert.equal(
+    classifySupportedMediaUrl(new URL('https://example.com/clip.mp4')),
+    'direct'
+  );
+});
 
 test('Contracts: strict visual, audio, AV-Sync, and health response validation', () => {
   const visualOk = validateVisualModelResponse({
@@ -85,12 +109,28 @@ test('Contracts: strict visual, audio, AV-Sync, and health response validation',
   assert.equal(validateAudioModelResponse({ audio_score: 50, sample_rate_hz: -16000 }).ok, false);
 
   const avOk = validateAVSyncModelResponse({
-    av_sync_score: 22.5,
-    sync_offset_ms: -45.5,
-    av_sync_series: [{ time: 0.5, audio_energy: 0.72, lip_motion: 0.69, sync_score: 22.5 }],
+    status: 'available',
+    provider: 'local_syncnet',
+    model_version: 'SyncNet pretrained v2',
+    sync_offset_ms: -80,
+    sync_offset_frames: -2,
+    confidence: 6.42,
+    distance: 4.18,
+    has_face: true,
+    track_count: 1,
+    advisory_only: true,
+    interpretation: 'Audio delayed relative to video.',
+    av_sync_series: [{ time: 0.5, audio_energy: 0.72, lip_motion: 0.69 }],
   });
   assert.equal(avOk.ok, true);
-  assert.equal(validateAVSyncModelResponse({ av_sync_score: null }).ok, false);
+  if (avOk.ok) {
+    assert.equal(avOk.data.advisoryOnly, true);
+    assert.equal(avOk.data.syncOffsetMs, -80);
+    assert.equal(avOk.data.syncOffsetFrames, -2);
+    assert.equal(avOk.data.hasFace, true);
+    assert.equal(avOk.data.trackCount, 1);
+  }
+  assert.equal(validateAVSyncModelResponse({ sync_offset_ms: -40 }).ok, false);
 
   const healthOk = validateModelHealthResponse({
     status: 'ok',
@@ -100,6 +140,22 @@ test('Contracts: strict visual, audio, AV-Sync, and health response validation',
   });
   assert.equal(healthOk.ok, true);
   assert.equal(validateModelHealthResponse({ status: 'banana' }).ok, false);
+
+  const pythonSyncUnavail = validateModelHealthResponse(
+    {
+      status: 'ok',
+      ready: true,
+      service: 'DeepGuard AI Inference API',
+      visual_model: 'ResNet18',
+      audio_model: 'AudioCNN',
+      syncnet_model: 'not_loaded',
+    },
+    'av_sync'
+  );
+  assert.equal(pythonSyncUnavail.ok, true);
+  if (pythonSyncUnavail.ok) {
+    assert.equal(pythonSyncUnavail.data.availability, 'UNAVAILABLE');
+  }
 });
 
 test('Adapters: enforces SSRF blocking, unconfigured state, timeouts, malformed JSON, and Bearer auth', async () => {
@@ -248,7 +304,7 @@ test('Fusion Pipeline: zero fabrication on unavailable/unconfigured models, clea
   assert.equal(reportUnconf.realProbability, null);
   assert.equal(reportUnconf.fakeProbability, null);
   assert.equal(reportUnconf.confidence, null);
-  assert.equal(reportUnconf.unavailableModalities.length, 3);
+  assert.equal(reportUnconf.unavailableModalities.length, 2);
 
   // Case B: Configured endpoints all unreachable/malformed -> STILL MODEL_NOT_CONFIGURED, null scores
   const brokenRegistry = getModelRegistrySnapshot({
@@ -321,18 +377,15 @@ test('Fusion Pipeline: zero fabrication on unavailable/unconfigured models, clea
   assert.equal(reportPartial.avSyncScore, null);
   assert.equal(reportPartial.fakeProbability, 82);
   assert.equal(reportPartial.realProbability, 18);
-  assert.equal(reportPartial.unavailableModalities.length, 2);
+  assert.equal(reportPartial.unavailableModalities.length, 1);
   assert.deepEqual(
     reportPartial.unavailableModalities.map((u) => [u.modality, u.status]),
-    [
-      ['audio', 'TIMEOUT'],
-      ['av_sync', 'MODEL_NOT_CONFIGURED'],
-    ]
+    [['audio', 'TIMEOUT']]
   );
   assert.equal(reportPartial.detectedFaces?.length, 1);
   assert.equal(reportPartial.geminiContext?.summary, 'Qualitative scene notes only.');
 
-  // Case D: Full multimodal fusion (Visual=80, Audio=60, AV-Sync=50 => 80*0.45 + 60*0.35 + 50*0.20 = 67)
+  // Case D: Full multimodal fusion (Visual=80, Audio=60; SyncNet is advisory only -> (80*0.45 + 60*0.35)/(0.45+0.35) = 71.25)
   const fullRegistry = getModelRegistrySnapshot({
     visualEndpointUrl: 'https://v.example.test/infer',
     audioEndpointUrl: 'https://a.example.test/infer',
@@ -353,6 +406,8 @@ test('Fusion Pipeline: zero fabrication on unavailable/unconfigured models, clea
             JSON.stringify({
               visual_score: 80,
               score_scale: 'percent',
+              model_version: 'resnet18-deepguard-v1',
+              provider: 'DeepGuard AI',
               heatmap_url: 'https://cdn.example.test/heatmap.png',
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -360,15 +415,29 @@ test('Fusion Pipeline: zero fabrication on unavailable/unconfigured models, clea
         }
         if (u.includes('a.example.test')) {
           return new Response(
-            JSON.stringify({ audio_score: 60, score_scale: 'percent' }),
+            JSON.stringify({
+              audio_score: 60,
+              score_scale: 'percent',
+              model_version: 'audio-cnn-deepguard-v1',
+              provider: 'DeepGuard AI',
+            }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           );
         }
         return new Response(
           JSON.stringify({
-            av_sync_score: 50,
-            score_scale: 'percent',
-            av_sync_series: [{ time: 1.0, audio_energy: 0.5, lip_motion: 0.4, sync_score: 50 }],
+            status: 'available',
+            provider: 'local_syncnet',
+            model_version: 'SyncNet pretrained v2',
+            sync_offset_ms: -80,
+            sync_offset_frames: -2,
+            confidence: 5.5,
+            distance: 4.2,
+            has_face: true,
+            track_count: 1,
+            advisory_only: true,
+            interpretation: 'Audio delayed relative to video.',
+            av_sync_series: [{ time: 1.0, audio_energy: 0.5, lip_motion: 0.4 }],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
@@ -376,10 +445,60 @@ test('Fusion Pipeline: zero fabrication on unavailable/unconfigured models, clea
     },
   });
   assert.equal(reportFull.modelStatus, 'VALIDATED_MODEL_ACTIVE');
-  assert.equal(reportFull.fakeProbability, 67);
-  assert.equal(reportFull.realProbability, 33);
+  assert.equal(reportFull.fakeProbability, 71.25);
+  assert.equal(reportFull.realProbability, 28.75);
+  assert.equal(reportFull.avSyncScore, null);
+  assert.equal(reportFull.avSyncOffsetMs, -80);
+  assert.equal(reportFull.avSyncOffsetFrames, -2);
+  assert.equal(reportFull.avSyncHasFace, true);
+  assert.equal(reportFull.avSyncTrackCount, 1);
+  assert.equal(reportFull.avSyncAdvisoryOnly, true);
   assert.equal(reportFull.classification, 'Potentially Manipulated');
   assert.equal(reportFull.unavailableModalities.length, 0);
   assert.equal(reportFull.heatmapUrl, 'https://cdn.example.test/heatmap.png');
   assert.equal(reportFull.avSyncSeries?.length, 1);
+});
+
+test('URL Classification & SSRF + PDF Report generation with advisory AV-Sync metadata', async () => {
+  assert.equal(classifySupportedMediaUrl(new URL('https://www.youtube.com/watch?v=dQw4w9WgXcQ')), 'youtube');
+  assert.equal(classifySupportedMediaUrl(new URL('https://youtu.be/dQw4w9WgXcQ')), 'youtube');
+  assert.equal(classifySupportedMediaUrl(new URL('https://www.instagram.com/reel/abc123/')), 'instagram');
+  assert.equal(classifySupportedMediaUrl(new URL('https://www.facebook.com/watch/?v=123')), 'facebook');
+  assert.equal(classifySupportedMediaUrl(new URL('https://cdn.example.com/video.mp4')), 'direct');
+
+  await assert.rejects(() => assertSafePublicHttpUrl('http://127.0.0.1:8001/predict/visual'));
+  await assert.rejects(() => assertSafePublicHttpUrl('http://169.254.169.254/latest/meta-data/'));
+  await assert.rejects(() => assertSafePublicHttpUrl('http://[::ffff:127.0.0.1]/clip.mp4'));
+
+  const pdfBuffer = await generatePdfForensicReport({
+    id: 'DG-TEST-PDF',
+    fileName: 'sample.mp4',
+    mediaType: 'video',
+    modelStatus: 'VALIDATED_MODEL_ACTIVE',
+    classification: 'Likely Real',
+    realProbability: 92.4,
+    fakeProbability: 7.6,
+    confidence: 92.4,
+    visualScore: 6.2,
+    audioScore: 9.4,
+    avSyncScore: null,
+    avSyncOffsetMs: -40,
+    avSyncOffsetFrames: -1,
+    avSyncConfidence: 7.12,
+    avSyncDistance: 3.45,
+    avSyncHasFace: true,
+    avSyncTrackCount: 1,
+    avSyncAdvisoryOnly: true,
+    avSyncStatus: 'available',
+    avSyncInterpretation: 'Audio delayed relative to video.',
+    avSyncModelVersion: 'SyncNet pretrained v2',
+    avSyncProvider: 'local_syncnet',
+    visualModelVersion: 'resnet18-deepguard-v1',
+    visualProvider: 'DeepGuard AI',
+    audioModelVersion: 'audio-cnn-deepguard-v1',
+    audioProvider: 'DeepGuard AI',
+    explanation: 'Verified test report.',
+    timestamp: new Date().toISOString(),
+  });
+  assert.equal(pdfBuffer.subarray(0, 5).toString('ascii'), '%PDF-');
 });

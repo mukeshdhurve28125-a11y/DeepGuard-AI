@@ -15,18 +15,6 @@ interface URLAnalysisProps {
   onToast: (toast: Omit<ToastMessage, 'id'>) => void;
 }
 
-const RESTRICTED_DOMAINS = [
-  'youtube.com',
-  'youtu.be',
-  'instagram.com',
-  'tiktok.com',
-  'facebook.com',
-  'fb.watch',
-  'x.com',
-  'twitter.com',
-  'vimeo.com',
-];
-
 export function URLAnalysis({
   onAnalysisComplete,
   onNavigate,
@@ -61,17 +49,6 @@ export function URLAnalysis({
 
     if (!['http:', 'https:'].includes(parsed.protocol)) {
       return { valid: false, error: 'Only HTTP and HTTPS media URLs are supported.' };
-    }
-
-    const host = parsed.hostname.toLowerCase();
-    const matchedRestricted = RESTRICTED_DOMAINS.find(
-      (domain) => host === domain || host.endsWith(`.${domain}`)
-    );
-    if (matchedRestricted) {
-      return {
-        valid: false,
-        error: `Restricted platform URL detected (${matchedRestricted}). Supply a direct publicly accessible media file URL (.mp4, .wav, .mp3, .jpg, .png) or upload the media file directly.`,
-      };
     }
 
     return { valid: true, parsed };
@@ -169,11 +146,12 @@ export function URLAnalysis({
       >
         <div>
           <label htmlFor="media-url-input" className="block text-sm font-medium text-[#F8FAFC]">
-            Direct Public Media URL
+            Public Media URL
           </label>
           <p className="mt-1 text-xs text-[#94A3B8]">
-            Supported direct file URLs: MP4, MOV, AVI, MKV, MP3, WAV, JPG, JPEG, PNG (20 MB fetch
-            cap). Private/loopback IPs and restricted streaming platforms are blocked.
+            Direct file URLs (MP4, MOV, AVI, MKV, MP3, WAV, JPG, JPEG, PNG) and public YouTube,
+            Instagram, Facebook, TikTok, Vimeo, or X media pages are supported. Private, login-gated,
+            DRM-protected, live, loopback-IP, and over-300-second URLs are blocked.
           </p>
 
           <div className="mt-3 flex flex-col sm:flex-row gap-3">
@@ -187,7 +165,7 @@ export function URLAnalysis({
                   setUrlInput(e.target.value);
                   if (validationError) setValidationError(null);
                 }}
-                placeholder="https://example.com/public-clip.mp4"
+                placeholder="https://example.com/public-clip.mp4 or https://youtube.com/watch?v=..."
                 disabled={loading}
                 className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#080D18] pl-10 pr-4 text-sm text-[#F8FAFC] placeholder:text-slate-500 focus:border-[#10B981] focus:outline-none focus:ring-1 focus:ring-[#10B981]"
               />

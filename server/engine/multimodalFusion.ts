@@ -175,8 +175,17 @@ export async function runMultimodalDetectionPipeline(params: {
       stage: '5. Audio-Visual Synchronization',
       service: 'avSyncAnalyzer -> avSyncAdapter',
       status: toStageStatus(avSyncRes.status),
-      score: avSyncRes.score,
+      score: null,
       detail: avSyncRes.detail,
+      metadata: {
+        advisoryOnly: true,
+        ...(typeof avSyncRes.avSyncOffsetMs === 'number' ? { syncOffsetMs: avSyncRes.avSyncOffsetMs } : {}),
+        ...(typeof avSyncRes.avSyncOffsetFrames === 'number' ? { syncOffsetFrames: avSyncRes.avSyncOffsetFrames } : {}),
+        ...(typeof avSyncRes.avSyncConfidence === 'number' ? { syncNetConfidence: avSyncRes.avSyncConfidence } : {}),
+        ...(typeof avSyncRes.avSyncDistance === 'number' ? { syncNetDistance: avSyncRes.avSyncDistance } : {}),
+        ...(typeof avSyncRes.avSyncHasFace === 'boolean' ? { hasFace: avSyncRes.avSyncHasFace } : {}),
+        ...(typeof avSyncRes.avSyncTrackCount === 'number' ? { trackCount: avSyncRes.avSyncTrackCount } : {}),
+      },
     });
 
     if (videoRes.status !== 'AVAILABLE') {
@@ -193,14 +202,6 @@ export async function runMultimodalDetectionPipeline(params: {
         displayName: registry.models.audio.displayName,
         status: audioRes.status === 'NOT_APPLICABLE' ? 'ERROR' : audioRes.status,
         reason: audioRes.detail,
-      });
-    }
-    if (avSyncRes.status !== 'AVAILABLE') {
-      unavailableModalities.push({
-        modality: 'av_sync',
-        displayName: registry.models.av_sync.displayName,
-        status: avSyncRes.status === 'NOT_APPLICABLE' ? 'ERROR' : avSyncRes.status,
-        reason: avSyncRes.detail,
       });
     }
   } else {
@@ -241,7 +242,7 @@ export async function runMultimodalDetectionPipeline(params: {
         ? videoRes.score
         : null;
   const audioScore = isVerifiedScore(audioRes) ? audioRes.score : null;
-  const avSyncScore = isVerifiedScore(avSyncRes) ? avSyncRes.score : null;
+  const avSyncScore = null;
 
   const activeWeightedScores: Array<{ modality: string; score: number; weight: number }> = [];
   if (visualScore !== null) {
@@ -249,9 +250,6 @@ export async function runMultimodalDetectionPipeline(params: {
   }
   if (audioScore !== null) {
     activeWeightedScores.push({ modality: 'audio', score: audioScore, weight: 0.35 });
-  }
-  if (avSyncScore !== null) {
-    activeWeightedScores.push({ modality: 'av_sync', score: avSyncScore, weight: 0.20 });
   }
 
   const runtimeRegistry: ModelRegistrySnapshot = {
@@ -378,6 +376,21 @@ export async function runMultimodalDetectionPipeline(params: {
     visualScore,
     audioScore,
     avSyncScore,
+    avSyncOffsetMs: avSyncRes.avSyncOffsetMs ?? null,
+    avSyncOffsetFrames: avSyncRes.avSyncOffsetFrames ?? null,
+    avSyncConfidence: avSyncRes.avSyncConfidence ?? null,
+    avSyncDistance: avSyncRes.avSyncDistance ?? null,
+    avSyncHasFace: avSyncRes.avSyncHasFace,
+    avSyncTrackCount: avSyncRes.avSyncTrackCount,
+    avSyncAdvisoryOnly: avSyncRes.avSyncAdvisoryOnly,
+    avSyncStatus: avSyncRes.avSyncStatus,
+    avSyncInterpretation: avSyncRes.avSyncInterpretation ?? null,
+    avSyncModelVersion: media.mediaType === 'video' ? (avSyncRes.modelVersion ?? runtimeRegistry.models.av_sync.version ?? null) : null,
+    avSyncProvider: media.mediaType === 'video' ? (avSyncRes.provider ?? runtimeRegistry.models.av_sync.provider ?? null) : null,
+    visualModelVersion: media.mediaType !== 'audio' ? (primaryVisualRes.modelVersion ?? runtimeRegistry.models.visual.version ?? null) : null,
+    visualProvider: media.mediaType !== 'audio' ? (primaryVisualRes.provider ?? runtimeRegistry.models.visual.provider ?? null) : null,
+    audioModelVersion: media.mediaType !== 'image' ? (audioRes.modelVersion ?? runtimeRegistry.models.audio.version ?? null) : null,
+    audioProvider: media.mediaType !== 'image' ? (audioRes.provider ?? runtimeRegistry.models.audio.provider ?? null) : null,
     processingTimeMs,
     explanation,
     unavailableModalities,

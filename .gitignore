@@ -77,3 +77,12 @@ Readme.backup.md
 
 # Local README backup
 Readme_backup.md
+
+# DeepGuard local backups and pretrained dependencies
+backups/
+training/avsync_pilot_backup/
+training/syncnet_pretrained/
+*.whl
+
+# Generated AV-sync pilot artifacts
+training/avsync_pilot/

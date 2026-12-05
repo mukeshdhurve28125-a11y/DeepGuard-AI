@@ -46,6 +46,15 @@ export interface ModalityInferenceResult {
   facesDetected?: ValidatedFaceDetection[];
   framePredictions?: ValidatedFramePrediction[];
   avSyncSeries?: ValidatedAVSyncPoint[];
+  avSyncOffsetMs?: number | null;
+  avSyncOffsetFrames?: number | null;
+  avSyncConfidence?: number | null;
+  avSyncDistance?: number | null;
+  avSyncHasFace?: boolean;
+  avSyncTrackCount?: number;
+  avSyncAdvisoryOnly?: true;
+  avSyncStatus?: 'available' | 'no_track' | 'unavailable';
+  avSyncInterpretation?: string | null;
   suspiciousTimestamps?: ValidatedSuspiciousTimestamp[];
   heatmapUrl?: string;
 }
@@ -75,6 +84,21 @@ export interface UnifiedDetectionReport {
   visualScore: number | null;
   audioScore: number | null;
   avSyncScore: number | null;
+  avSyncOffsetMs?: number | null;
+  avSyncOffsetFrames?: number | null;
+  avSyncConfidence?: number | null;
+  avSyncDistance?: number | null;
+  avSyncHasFace?: boolean;
+  avSyncTrackCount?: number;
+  avSyncAdvisoryOnly?: true;
+  avSyncStatus?: 'available' | 'no_track' | 'unavailable';
+  avSyncInterpretation?: string | null;
+  avSyncModelVersion?: string | null;
+  avSyncProvider?: string | null;
+  visualModelVersion?: string | null;
+  visualProvider?: string | null;
+  audioModelVersion?: string | null;
+  audioProvider?: string | null;
   processingTimeMs: number;
   explanation: string;
   unavailableModalities: UnavailableModalityDetail[];

@@ -26,7 +26,7 @@ DeepGuard AI is a multimodal media-analysis application designed to analyze vide
 
 
 
-**Important:** The AV-sync model is not currently configured. Visual and audio predictions are model outputs, not proof that media is authentic or manipulated. Validate predictions using known-real and known-fake test media.
+**Important:** Local pretrained SyncNet is enabled for advisory audio-video alignment estimates. It is not a deepfake classifier and is not included in the fake/real verdict. Visual and audio predictions are model outputs, not proof that media is authentic or manipulated. Validate predictions using known-real and known-fake test media.
 
 
 
@@ -60,7 +60,11 @@ cd D:\TY\Deepgaurd_Ai_Project
 
 ```
 
+Create the local environment file from the provided defaults if it does not exist. The defaults connect visual, audio, and AV-sync inference to the local Python API:
 
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
 
 Install Node dependencies:
 
@@ -74,13 +78,12 @@ npm.cmd ci
 
 
 
-Use the project's Python virtual environment and install dependencies if not already installed:
-
-
+Create the Python virtual environment if needed, then install its dependencies:
 
 ```powershell
 
-..venv\Scripts\python.exe -m pip install -r .\training\requirements.txt
+if (!(Test-Path .\.venv\Scripts\python.exe)) { python -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install -r .\training\requirements.txt
 
 ```
 
@@ -102,13 +105,13 @@ The application requires **two PowerShell terminals**. Keep both open while usin
 
 cd D:\TY\Deepgaurd_Ai_Project
 
-python -m uvicorn training.inference_api:app --host 127.0.0.1 --port 8001
+.\.venv\Scripts\python.exe -m uvicorn training.inference_api:app --host 127.0.0.1 --port 8001
 
 ```
 
 
 
-Wait for the API to start and the models to load.
+Wait for the API to start and the models to load. The startup log should include `SyncNet pretrained model loaded successfully.` SyncNet uses local pretrained weights and requires FFmpeg to be installed and available on `PATH`.
 
 
 
@@ -156,7 +159,7 @@ http://localhost:3000
 
 3. Open Media Analysis.
 
-4. Upload a supported video or audio file.
+4. Upload a supported video, audio, or face image.
 
 5. Choose whether to include Gemini contextual inspection, if configured.
 
@@ -315,16 +318,17 @@ Check the signed-in user's access and review the Firestore Security Rules for th
 
 
 - **Visual Analysis:** ResNet18 integrated.
-
+- **Still Images:** Uses `training/model_output/best_resnet18_faces.pth` with YuNet face crops. Keep this checkpoint and `training/models/face_detection_yunet_2023mar.onnx` available. Images without a clearly detected face are rejected rather than assigned a fabricated verdict.
+- **Video Frames:** Uses `training/model_output/best_resnet18.pth` on sampled 224x224 frames.
 - **Audio Analysis:** AudioCNN integrated.
 
-- **AV-sync Analysis:** Not currently configured.
+- **AV-sync Analysis:** Local pretrained SyncNet is enabled for advisory lip/audio correspondence and offset estimates. It requires a video with audio and a visible speaking face held in a continuous track; short clips, profile faces, occlusion, or small faces can produce `no_track`.
 
 - **Gemini Inspection:** Optional qualitative assistance, not a validated deepfake detector.
 
 
 
-Confidence values are model predictions and require validation and calibration. Test using known-real and known-fake media before drawing conclusions about accuracy.
+Confidence values are model predictions and require validation and calibration. Test using known-real and known-fake media before drawing conclusions about accuracy. SyncNet is a separate pretrained alignment model, not the project's trained fake/real detector. Its offset and confidence are advisory only, and analysis may take longer than visual/audio inference.
 
 
 

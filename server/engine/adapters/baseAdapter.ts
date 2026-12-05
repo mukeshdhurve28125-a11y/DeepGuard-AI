@@ -174,13 +174,28 @@ export async function invokeValidatedMultipartInference<T>(params: {
   if (!response.ok) {
     const isTransient =
       response.status === 502 || response.status === 503 || response.status === 504;
+    let detailSuffix = '';
+    try {
+      const errBody = (await response.json()) as Record<string, unknown>;
+      const rawDetail =
+        typeof errBody?.detail === 'string'
+          ? errBody.detail
+          : typeof errBody?.error === 'string'
+            ? errBody.error
+            : '';
+      if (rawDetail.trim()) {
+        detailSuffix = ` (${rawDetail.trim().slice(0, 200)})`;
+      }
+    } catch {
+      // Ignore non-JSON error bodies
+    }
     return {
       ok: false,
       errorCode: isTransient ? 'UNAVAILABLE' : 'HTTP_ERROR',
       availability: 'UNAVAILABLE',
       latencyMs,
       httpStatus: response.status,
-      message: `${ctx.modality} inference endpoint returned HTTP ${response.status}.`,
+      message: `${ctx.modality} inference endpoint returned HTTP ${response.status}${detailSuffix}.`,
     };
   }
 
@@ -292,7 +307,7 @@ export async function probeAdapterHealth(ctx: AdapterCallContext): Promise<Healt
 
     if (res.ok) {
       const json = await res.json().catch(() => null);
-      const parsed = validateModelHealthResponse(json);
+      const parsed = validateModelHealthResponse(json, ctx.modality);
       if (!parsed.ok) {
         return {
           availability: 'INVALID_RESPONSE',

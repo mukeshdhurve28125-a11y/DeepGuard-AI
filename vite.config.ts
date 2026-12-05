@@ -20,8 +20,8 @@ export default defineConfig(() => {
             return;
           }
 
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
 
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -36,7 +36,7 @@ export default defineConfig(() => {
 
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
 
@@ -57,18 +57,33 @@ export default defineConfig(() => {
       ],
     },
     server: {
-      proxy: {
-        '/api': {
-          target: 'http://127.0.0.1:3000',
-          changeOrigin: true,
-        },
-      },
+      proxy:
+        process.env.VITE_STANDALONE === 'true'
+          ? {
+              '/api': {
+                target: 'http://127.0.0.1:3000',
+                changeOrigin: true,
+              },
+            }
+          : undefined,
 
       // HMR configuration
       hmr: process.env.DISABLE_HMR !== 'true',
 
-      // File watching configuration
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Ignore large dataset, training, venv, and backup directories
+      watch:
+        process.env.DISABLE_HMR === 'true'
+          ? null
+          : {
+              ignored: [
+                '**/dataset/**',
+                '**/training/**',
+                '**/.venv/**',
+                '**/backups/**',
+                '**/backup_before_frontend_cleanup/**',
+                '**/dist/**',
+              ],
+            },
     },
   };
 });

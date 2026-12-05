@@ -29,6 +29,7 @@ import {
 import { runMultimodalDetectionPipeline } from './server/engine/multimodalFusion.ts';
 import { runGeminiContextualInspection } from './server/services/geminiService.ts';
 import { generatePdfForensicReport } from './server/services/pdfReportService.ts';
+import { extractPublicMediaFromUrl } from './server/services/urlMediaService.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -46,6 +47,7 @@ const PYTHON_INFERENCE_ORIGIN = 'http://127.0.0.1:8001';
 const TRUSTED_PYTHON_PATHS = new Set([
   '/predict/visual',
   '/predict/audio',
+  '/predict/avsync',
   '/health',
 ]);
 
@@ -106,6 +108,7 @@ function sendError(res: Response, error: unknown, status = 500) {
 
 function getModelStatus(snapshot: any): string {
   return (
+    snapshot?.overallStatus ??
     snapshot?.modelStatus ??
     snapshot?.status ??
     'MODEL_NOT_CONFIGURED'
@@ -114,11 +117,7 @@ function getModelStatus(snapshot: any): string {
 
 app.get('/api/health', async (req: Request, res: Response) => {
   try {
-    const shouldProbe = req.query.probe === 'true';
-
-    const registry: any = shouldProbe
-      ? await probeAllModelsHealth(undefined, pythonModelTransport)
-      : getModelRegistrySnapshot();
+    const registry = await probeAllModelsHealth(undefined, pythonModelTransport);
 
     res.json({
       service: 'DeepGuard AI Backend',
@@ -126,8 +125,13 @@ app.get('/api/health', async (req: Request, res: Response) => {
       firebaseProjectId: getFirebaseProjectId(),
       geminiContextAvailable: Boolean(process.env.GEMINI_API_KEY),
       modelStatus: getModelStatus(registry),
-      models: registry?.models ?? [],
-      modelDetails: registry,
+      models: {
+        visual: registry.models.visual.configurationStatus,
+        audio: registry.models.audio.configurationStatus,
+        av_sync: registry.models.av_sync.configurationStatus,
+      },
+      modelDetails: registry.models,
+      registrySnapshot: registry,
     });
   } catch (error) {
     sendError(res, error);
@@ -232,7 +236,7 @@ app.post(
         req.body.includeGeminiContext === 'true';
 
       const overrides = getEndpointOverrides(req.body);
-      const registry = getModelRegistrySnapshot(overrides);
+      const registry = await probeAllModelsHealth(overrides, pythonModelTransport);
 
       let geminiContext;
 
@@ -275,82 +279,11 @@ app.post(
         return;
       }
 
-      const safeUrl = await assertSafePublicHttpUrl(url);
-
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 20000);
-
-      let response: globalThis.Response;
-
-      try {
-        response = await fetch(safeUrl, {
-          method: 'GET',
-          redirect: 'manual',
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timeout);
-      }
-
-      if (response.status >= 300 && response.status < 400) {
-        res.status(400).json({
-          error: 'Redirected media URLs are not supported for security reasons.',
-        });
-        return;
-      }
-
-      if (!response.ok) {
-        res.status(400).json({
-          error: `Unable to fetch media URL (HTTP ${response.status}).`,
-        });
-        return;
-      }
-
-      const declaredLength = Number(response.headers.get('content-length') || 0);
-
-      if (declaredLength > MAX_FILE_SIZE) {
-        res.status(413).json({ error: 'Remote media file is too large.' });
-        return;
-      }
-
-      if (!response.body) {
-        res.status(400).json({ error: 'The URL returned an empty response.' });
-        return;
-      }
-
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        totalBytes += value.byteLength;
-
-        if (totalBytes > MAX_FILE_SIZE) {
-          await reader.cancel();
-          res.status(413).json({ error: 'Remote media file is too large.' });
-          return;
-        }
-
-        chunks.push(value);
-      }
-
-      const buffer = Buffer.concat(chunks);
-      const urlFileName = path.basename(safeUrl.pathname) || 'remote-media';
-      const fileName = urlFileName.includes('.')
-        ? urlFileName
-        : `remote-media.bin`;
-
-      const media = validateMediaBuffer(
-        buffer,
-        fileName,
-        response.headers.get('content-type') || undefined,
-      );
+      const extracted = await extractPublicMediaFromUrl(url);
+      const { buffer, fileName, media, resolvedUrl } = extracted;
 
       const overrides = getEndpointOverrides(req.body);
-      const registry = getModelRegistrySnapshot(overrides);
+      const registry = await probeAllModelsHealth(overrides, pythonModelTransport);
 
       let geminiContext;
 
@@ -368,8 +301,8 @@ app.post(
         buffer,
         fileName,
         media,
-        modalityMode: media.mediaType,
-        sourceUrl: safeUrl.toString(),
+        modalityMode: 'url',
+        sourceUrl: resolvedUrl,
         registry,
         geminiContext,
         transport: pythonModelTransport,
@@ -377,10 +310,22 @@ app.post(
 
       res.json(report);
     } catch (error) {
-      sendError(res, error, 400);
+      const msg = getErrorMessage(error);
+      const status = msg.toLowerCase().includes('exceeds the 100 mb') ? 413 : 400;
+      sendError(res, error, status);
     }
   },
 );
+
+function sanitizeFiniteNumber(val: unknown): number | null {
+  return typeof val === 'number' && Number.isFinite(val) ? val : null;
+}
+
+function sanitizeOptionalString(val: unknown, maxLen = 256): string | null {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : null;
+}
 
 app.post(
   '/api/reports/pdf',
@@ -399,8 +344,40 @@ app.post(
       }
 
       const pdfBuffer = await generatePdfForensicReport({
-        ...body,
-        timestamp: body.timestamp || new Date().toISOString(),
+        id: body.id.slice(0, 128),
+        fileName: body.fileName.slice(0, 260),
+        mediaType: sanitizeOptionalString(body.mediaType, 32) || 'unknown',
+        modalityMode: sanitizeOptionalString(body.modalityMode, 32) ?? undefined,
+        fileSizeBytes: sanitizeFiniteNumber(body.fileSizeBytes),
+        sha256: sanitizeOptionalString(body.sha256, 64),
+        sourceUrl: sanitizeOptionalString(body.sourceUrl, 2048),
+        modelStatus: sanitizeOptionalString(body.modelStatus, 64) || 'MODEL_NOT_CONFIGURED',
+        classification: body.classification.slice(0, 80),
+        realProbability: sanitizeFiniteNumber(body.realProbability),
+        fakeProbability: sanitizeFiniteNumber(body.fakeProbability),
+        confidence: sanitizeFiniteNumber(body.confidence),
+        visualScore: sanitizeFiniteNumber(body.visualScore),
+        audioScore: sanitizeFiniteNumber(body.audioScore),
+        avSyncScore: null,
+        avSyncOffsetMs: sanitizeFiniteNumber(body.avSyncOffsetMs),
+        avSyncOffsetFrames: sanitizeFiniteNumber(body.avSyncOffsetFrames),
+        avSyncConfidence: sanitizeFiniteNumber(body.avSyncConfidence),
+        avSyncDistance: sanitizeFiniteNumber(body.avSyncDistance),
+        avSyncHasFace: typeof body.avSyncHasFace === 'boolean' ? body.avSyncHasFace : null,
+        avSyncTrackCount: sanitizeFiniteNumber(body.avSyncTrackCount),
+        avSyncAdvisoryOnly: body.avSyncAdvisoryOnly === true,
+        avSyncStatus: sanitizeOptionalString(body.avSyncStatus, 32),
+        avSyncInterpretation: sanitizeOptionalString(body.avSyncInterpretation, 240),
+        avSyncModelVersion: sanitizeOptionalString(body.avSyncModelVersion, 64),
+        avSyncProvider: sanitizeOptionalString(body.avSyncProvider, 96),
+        visualModelVersion: sanitizeOptionalString(body.visualModelVersion, 64),
+        visualProvider: sanitizeOptionalString(body.visualProvider, 96),
+        audioModelVersion: sanitizeOptionalString(body.audioModelVersion, 64),
+        audioProvider: sanitizeOptionalString(body.audioProvider, 96),
+        processingTimeMs: sanitizeFiniteNumber(body.processingTimeMs),
+        explanation: sanitizeOptionalString(body.explanation, 4000) || '',
+        geminiContextSummary: sanitizeOptionalString(body.geminiContextSummary, 4000),
+        timestamp: sanitizeOptionalString(body.timestamp, 64) || new Date().toISOString(),
         generatedByEmail: (req as any).authUser?.email ?? null,
       });
 
@@ -416,6 +393,26 @@ app.post(
   },
 );
 
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'Uploaded file exceeds the 100 MB server limit.' });
+      return;
+    }
+    res.status(400).json({ error: `Upload error: ${err.message}` });
+    return;
+  }
+  if (err) {
+    sendError(res, err, 500);
+    return;
+  }
+  next();
+});
+
 async function startServer() {
   const isProduction = process.env.NODE_ENV === 'production';
 
@@ -424,7 +421,7 @@ async function startServer() {
 
     app.use(express.static(distPath));
 
-    app.use((req: Request, res: Response) => {
+    app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
@@ -436,7 +433,7 @@ async function startServer() {
 
     app.use(vite.middlewares);
 
-    app.use(async (req: Request, res: Response, next: NextFunction) => {
+    app.get('*', async (req: Request, res: Response, next: NextFunction) => {
       try {
         const indexPath = path.resolve(process.cwd(), 'index.html');
         let html = fs.readFileSync(indexPath, 'utf-8');
@@ -444,6 +441,9 @@ async function startServer() {
 
         res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
       } catch (error) {
+        if (error instanceof Error) {
+          vite.ssrFixStacktrace(error);
+        }
         next(error);
       }
     });

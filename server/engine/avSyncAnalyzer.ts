@@ -56,21 +56,46 @@ export async function runAVSyncAnalysis(
       score: null,
       latencyMs: outcome.latencyMs,
       detail: outcome.message,
+      avSyncStatus: 'unavailable',
+      avSyncInterpretation: outcome.message,
+      avSyncAdvisoryOnly: true,
     };
   }
 
+  const derivedStatus =
+    outcome.data.status ?? (outcome.data.trackCount > 0 ? 'available' : 'no_track');
+  const derivedInterpretation =
+    outcome.data.interpretation ||
+    (typeof outcome.data.syncOffsetFrames === 'number'
+      ? outcome.data.syncOffsetFrames < 0
+        ? 'Audio delayed relative to video (25 FPS = 40 ms/frame).'
+        : outcome.data.syncOffsetFrames > 0
+          ? 'Audio advanced relative to video (25 FPS = 40 ms/frame).'
+          : 'Estimated offset is near zero (25 FPS = 40 ms/frame).'
+      : 'No reliable face track was available.');
+
   return {
     status: 'AVAILABLE',
-    score: outcome.data.avSyncScore,
+    score: null,
     confidence: outcome.data.confidence,
     modelVersion: outcome.data.modelVersion ?? modelDescriptor.version,
     provider: outcome.data.provider ?? modelDescriptor.provider,
     latencyMs: outcome.latencyMs,
     detail:
-      outcome.data.syncOffsetMs !== null
-        ? `Cross-modal AV-Sync alignment scored ${outcome.data.avSyncScore}% (estimated offset ${outcome.data.syncOffsetMs} ms).`
-        : `Cross-modal AV-Sync alignment scored ${outcome.data.avSyncScore}%.`,
+      `SyncNet advisory only: offset ${outcome.data.syncOffsetMs ?? 'unavailable'} ms, ` +
+      `${outcome.data.syncOffsetFrames ?? 'unavailable'} frames; confidence ${outcome.data.confidence ?? 'unavailable'}, ` +
+      `distance ${outcome.data.distance ?? 'unavailable'}, face ${outcome.data.hasFace}, tracks ${outcome.data.trackCount}. ` +
+      'Not used for fake/real classification.',
     avSyncSeries: outcome.data.avSyncSeries,
+    avSyncOffsetMs: outcome.data.syncOffsetMs,
+    avSyncOffsetFrames: outcome.data.syncOffsetFrames,
+    avSyncConfidence: outcome.data.confidence,
+    avSyncDistance: outcome.data.distance,
+    avSyncHasFace: outcome.data.hasFace,
+    avSyncTrackCount: outcome.data.trackCount,
+    avSyncStatus: derivedStatus,
+    avSyncInterpretation: derivedInterpretation,
+    avSyncAdvisoryOnly: true,
     suspiciousTimestamps: outcome.data.suspiciousTimestamps,
   };
 }

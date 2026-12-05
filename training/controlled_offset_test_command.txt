@@ -1,0 +1,76 @@
+@'
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+import numpy as np
+from scipy.io import wavfile
+
+wheel = Path("training/syncnet_python-0.2.3-py3-none-any.whl").resolve()
+weights = Path("training/syncnet_pretrained").resolve()
+
+video = Path(r"dataset/FakeAVCeleb_v1.2/FakeVideo-RealAudio/African/men/id00366/00118_id00166_wavtolip.mp4").resolve()
+audio = Path("training/audio_wav/audio_11995.wav").resolve()
+
+assert video.exists(), f"Video missing: {video}"
+assert audio.exists(), f"Audio missing: {audio}"
+
+with tempfile.TemporaryDirectory() as temp:
+    temp = Path(temp)
+
+    with zipfile.ZipFile(wheel) as z:
+        z.extractall(temp / "package")
+
+    sys.path.insert(0, str(temp / "package"))
+
+    from syncnet_python.syncnet_pipeline import SyncNetPipeline
+
+    config = {
+        "s3fd_weights": str(weights / "sfd_face.pth"),
+        "syncnet_weights": str(weights / "syncnet_v2.model"),
+        "batch_size": 2,
+        "min_track": 50,
+        "frame_rate": 25,
+        "vshift": 15,
+    }
+
+    pipeline = SyncNetPipeline(cfg=config, device="cuda")
+
+    rate, samples = wavfile.read(str(audio))
+    shift = int(rate * 0.2)
+
+    delayed = np.concatenate([
+        np.zeros((shift,) + samples.shape[1:], dtype=samples.dtype),
+        samples[:-shift]
+    ])
+
+    advanced = np.concatenate([
+        samples[shift:],
+        np.zeros((shift,) + samples.shape[1:], dtype=samples.dtype)
+    ])
+
+    delayed_path = temp / "audio_delayed_200ms.wav"
+    advanced_path = temp / "audio_advanced_200ms.wav"
+
+    wavfile.write(str(delayed_path), rate, delayed)
+    wavfile.write(str(advanced_path), rate, advanced)
+
+    print("INJECTED SHIFT: 200 ms")
+    print("VIDEO:", video)
+    print("AUDIO:", audio)
+
+    for name, audio_path in [
+        ("ORIGINAL", audio),
+        ("AUDIO DELAYED BY 200ms", delayed_path),
+        ("AUDIO ADVANCED BY 200ms", advanced_path),
+    ]:
+        print(f"\n===== {name} =====")
+        result = pipeline.inference(str(video), audio_path=str(audio_path))
+        offsets, confs, dists = result[:3]
+
+        print("OFFSETS:", offsets)
+        print("CONFIDENCES:", confs)
+        print("DISTANCES:", dists)
+
+print("\nCONTROLLED OFFSET RETEST COMPLETE")
+'@ | .\training\.venv\Scripts\python.exe -
