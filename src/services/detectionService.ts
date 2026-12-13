@@ -19,6 +19,7 @@ import type {
   WorkspaceSettings,
 } from '../types/detection';
 import {
+  buildServerPdfReportPayload,
   extractApiErrorMessage,
   inferMediaType,
   normalizeServerDetectionResponse,
@@ -96,27 +97,7 @@ export async function downloadServerPdfReport(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${idToken}`,
     },
-    body: JSON.stringify({
-      id: result.id,
-      fileName: result.fileName,
-      mediaType: result.mediaType,
-      modalityMode: result.modalityMode,
-      fileSizeBytes: result.fileSizeBytes ?? null,
-      sha256: result.sha256 ?? null,
-      sourceUrl: result.sourceUrl ?? null,
-      modelStatus: result.modelStatus,
-      classification: result.classification,
-      realProbability: result.realProbability,
-      fakeProbability: result.fakeProbability,
-      confidence: result.confidence,
-      visualScore: result.visualScore,
-      audioScore: result.audioScore,
-      avSyncScore: result.avSyncScore,
-      processingTimeMs: result.processingTimeMs,
-      explanation: result.explanation,
-      geminiContextSummary: result.geminiContext?.summary ?? result.geminiContextSummary ?? null,
-      timestamp: result.timestamp,
-    }),
+    body: JSON.stringify(buildServerPdfReportPayload(result)),
     signal: AbortSignal.timeout(20_000),
   });
 
@@ -168,6 +149,17 @@ export async function saveAnalysisToFirestore(
   if (typeof result.visualScore === 'number') payload.visualScore = result.visualScore;
   if (typeof result.audioScore === 'number') payload.audioScore = result.audioScore;
   if (typeof result.avSyncScore === 'number') payload.avSyncScore = result.avSyncScore;
+  if (typeof result.avSyncOffsetMs === 'number') payload.avSyncOffsetMs = result.avSyncOffsetMs;
+  if (typeof result.avSyncOffsetFrames === 'number') payload.avSyncOffsetFrames = result.avSyncOffsetFrames;
+  if (typeof result.avSyncConfidence === 'number') payload.avSyncConfidence = result.avSyncConfidence;
+  if (typeof result.avSyncDistance === 'number') payload.avSyncDistance = result.avSyncDistance;
+  if (typeof result.avSyncHasFace === 'boolean') payload.avSyncHasFace = result.avSyncHasFace;
+  if (typeof result.avSyncTrackCount === 'number') payload.avSyncTrackCount = result.avSyncTrackCount;
+  if (result.avSyncAdvisoryOnly) payload.avSyncAdvisoryOnly = true;
+  if (result.avSyncStatus) payload.avSyncStatus = result.avSyncStatus;
+  if (result.avSyncInterpretation) payload.avSyncInterpretation = result.avSyncInterpretation;
+  if (result.avSyncModelVersion) payload.avSyncModelVersion = result.avSyncModelVersion;
+  if (result.avSyncProvider) payload.avSyncProvider = result.avSyncProvider;
   if (typeof result.processingTimeMs === 'number') payload.processingTimeMs = result.processingTimeMs;
 
   const geminiSummary = result.geminiContext?.summary ?? result.geminiContextSummary;
@@ -264,6 +256,26 @@ export function subscribeUserAnalyses(
           visualScore: typeof d.visualScore === 'number' ? d.visualScore : null,
           audioScore: typeof d.audioScore === 'number' ? d.audioScore : null,
           avSyncScore: typeof d.avSyncScore === 'number' ? d.avSyncScore : null,
+          avSyncOffsetMs: typeof d.avSyncOffsetMs === 'number' ? d.avSyncOffsetMs : null,
+          avSyncOffsetFrames:
+            typeof d.avSyncOffsetFrames === 'number' ? d.avSyncOffsetFrames : null,
+          avSyncConfidence: typeof d.avSyncConfidence === 'number' ? d.avSyncConfidence : null,
+          avSyncDistance: typeof d.avSyncDistance === 'number' ? d.avSyncDistance : null,
+          avSyncHasFace: typeof d.avSyncHasFace === 'boolean' ? d.avSyncHasFace : undefined,
+          avSyncTrackCount:
+            typeof d.avSyncTrackCount === 'number' ? d.avSyncTrackCount : undefined,
+          avSyncAdvisoryOnly: d.avSyncAdvisoryOnly === true,
+          avSyncStatus:
+            d.avSyncStatus === 'available' ||
+            d.avSyncStatus === 'no_track' ||
+            d.avSyncStatus === 'unavailable'
+              ? d.avSyncStatus
+              : undefined,
+          avSyncInterpretation:
+            typeof d.avSyncInterpretation === 'string' ? d.avSyncInterpretation : null,
+          avSyncModelVersion:
+            typeof d.avSyncModelVersion === 'string' ? d.avSyncModelVersion : null,
+          avSyncProvider: typeof d.avSyncProvider === 'string' ? d.avSyncProvider : null,
           processingTimeMs:
             typeof d.processingTimeMs === 'number' ? d.processingTimeMs : null,
           explanation: typeof d.explanation === 'string' ? d.explanation : '',

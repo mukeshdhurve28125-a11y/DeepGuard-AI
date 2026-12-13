@@ -108,6 +108,8 @@ export function Report({
     if (!activeReport) return;
     const fmt = (val: number | null) =>
       val !== null ? `${val.toFixed(1)}%` : 'Unavailable (MODEL_NOT_CONFIGURED)';
+    const fmtMeasurement = (val: number | null | undefined, digits = 2) =>
+      typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : 'N/A';
 
     const md = [
       `# DeepGuard AI — Multimodal Forensic Assessment Report`,
@@ -129,7 +131,18 @@ export function Report({
       `## Modality Breakdown`,
       `- **Visual Detection (ResNet18):** ${fmt(activeReport.visualScore)}`,
       `- **Audio Detection (CNN Mel Spectrogram):** ${fmt(activeReport.audioScore)}`,
-      `- **Audio-Visual Synchronization:** ${fmt(activeReport.avSyncScore)}`,
+      ``,
+      `## Audio-Visual Synchronization (Advisory Only)`,
+      `- **Status:** ${activeReport.avSyncStatus ?? 'N/A'}`,
+      `- **Synchronization Offset:** ${fmtMeasurement(activeReport.avSyncOffsetMs)} ms`,
+      `- **Offset:** ${fmtMeasurement(activeReport.avSyncOffsetFrames)} frames (25 FPS = 40 ms/frame)`,
+      `- **Interpretation:** ${activeReport.avSyncInterpretation ?? 'N/A'}`,
+      `- **SyncNet Raw Confidence:** ${fmtMeasurement(activeReport.avSyncConfidence, 4)}`,
+      `- **SyncNet Distance:** ${fmtMeasurement(activeReport.avSyncDistance, 4)}`,
+      `- **Face Detection:** ${activeReport.avSyncHasFace === true ? 'Detected' : activeReport.avSyncHasFace === false ? 'Not detected' : 'N/A'}`,
+      `- **Track Count:** ${fmtMeasurement(activeReport.avSyncTrackCount, 0)}`,
+      `- **Model / Provider:** ${activeReport.avSyncModelVersion ?? 'SyncNet pretrained v2'} · ${activeReport.avSyncProvider ?? 'local_syncnet'}`,
+      `- Advisory only; SyncNet is not used for fake/real classification.`,
       ``,
       `## Explanation`,
       activeReport.explanation,
@@ -346,9 +359,22 @@ export function Report({
               </p>
             </div>
             <div className="rounded-lg border border-slate-800 bg-[#101827] p-4">
-              <p className="text-xs text-[#94A3B8]">Audio-Visual Sync</p>
+              <p className="text-xs text-[#94A3B8]">Audio-Visual Sync (Advisory)</p>
               <p className="mt-2 font-mono text-xl font-semibold tabular-nums text-[#F8FAFC]">
-                {fmtPct(activeReport.avSyncScore)}
+                {typeof activeReport.avSyncOffsetMs === 'number' &&
+                Number.isFinite(activeReport.avSyncOffsetMs)
+                  ? `${activeReport.avSyncOffsetMs > 0 ? '+' : ''}${activeReport.avSyncOffsetMs.toFixed(2)} ms`
+                  : 'N/A'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#94A3B8]">
+                Confidence {typeof activeReport.avSyncConfidence === 'number'
+                  ? activeReport.avSyncConfidence.toFixed(4)
+                  : 'N/A'} · Distance {typeof activeReport.avSyncDistance === 'number'
+                  ? activeReport.avSyncDistance.toFixed(4)
+                  : 'N/A'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#94A3B8]">
+                {activeReport.avSyncInterpretation ?? activeReport.avSyncStatus ?? 'N/A'}
               </p>
             </div>
           </div>

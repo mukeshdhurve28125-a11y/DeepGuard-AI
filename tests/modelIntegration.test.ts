@@ -27,6 +27,10 @@ import {
   validateMediaBuffer,
 } from '../server/utils/security.ts';
 import { generatePdfForensicReport } from '../server/services/pdfReportService.ts';
+import {
+  buildServerPdfReportPayload,
+  normalizeServerDetectionResponse,
+} from '../src/services/api.ts';
 
 // Minimal valid 1x1 PNG binary buffer
 const SAMPLE_PNG_BUFFER = Buffer.from(
@@ -43,6 +47,46 @@ const SAMPLE_MP4_BUFFER = Buffer.concat([
 ]);
 
 const passthroughValidator = async (raw: string): Promise<URL> => new URL(raw);
+
+test('AV-Sync measurements survive API normalization without percentage conversion', () => {
+  const result = normalizeServerDetectionResponse(
+    {
+      mediaType: 'video',
+      avSyncScore: null,
+      avSyncOffsetMs: -80,
+      avSyncOffsetFrames: -2,
+      avSyncConfidence: 6.42,
+      avSyncDistance: 4.18,
+      avSyncHasFace: true,
+      avSyncTrackCount: 1,
+      avSyncAdvisoryOnly: true,
+      avSyncStatus: 'available',
+      avSyncInterpretation: 'Audio delayed relative to video.',
+    },
+    { fileName: 'sample.mp4', mediaType: 'video' }
+  );
+
+  assert.equal(result.avSyncScore, null);
+  assert.equal(result.avSyncOffsetMs, -80);
+  assert.equal(result.avSyncOffsetFrames, -2);
+  assert.equal(result.avSyncConfidence, 6.42);
+  assert.equal(result.avSyncDistance, 4.18);
+  assert.equal(result.avSyncHasFace, true);
+  assert.equal(result.avSyncTrackCount, 1);
+  assert.equal(result.avSyncAdvisoryOnly, true);
+  assert.equal(result.avSyncStatus, 'available');
+  assert.equal(result.avSyncInterpretation, 'Audio delayed relative to video.');
+
+  const pdfPayload = buildServerPdfReportPayload(result);
+  assert.equal(pdfPayload.avSyncOffsetMs, -80);
+  assert.equal(pdfPayload.avSyncOffsetFrames, -2);
+  assert.equal(pdfPayload.avSyncConfidence, 6.42);
+  assert.equal(pdfPayload.avSyncDistance, 4.18);
+  assert.equal(pdfPayload.avSyncHasFace, true);
+  assert.equal(pdfPayload.avSyncTrackCount, 1);
+  assert.equal(pdfPayload.avSyncStatus, 'available');
+  assert.equal(pdfPayload.avSyncInterpretation, 'Audio delayed relative to video.');
+});
 
 test('URL analysis: public platform hosts are classified for yt-dlp extraction', () => {
   assert.equal(

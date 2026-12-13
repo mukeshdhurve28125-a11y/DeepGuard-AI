@@ -37,6 +37,10 @@ function toNullableScore(val: unknown): number | null {
   return Number(Math.max(0, Math.min(100, val)).toFixed(2));
 }
 
+function toNullableFiniteNumber(val: unknown): number | null {
+  return typeof val === 'number' && Number.isFinite(val) ? val : null;
+}
+
 export function normalizeServerDetectionResponse(
   rawInput: unknown,
   fallbackMeta: { fileName: string; mediaType: MediaType; fileSizeBytes?: number; sourceUrl?: string }
@@ -87,6 +91,27 @@ export function normalizeServerDetectionResponse(
     visualScore: toNullableScore(data.visualScore),
     audioScore: toNullableScore(data.audioScore),
     avSyncScore: toNullableScore(data.avSyncScore),
+    avSyncOffsetMs: toNullableFiniteNumber(data.avSyncOffsetMs),
+    avSyncOffsetFrames: toNullableFiniteNumber(data.avSyncOffsetFrames),
+    avSyncConfidence: toNullableFiniteNumber(data.avSyncConfidence),
+    avSyncDistance: toNullableFiniteNumber(data.avSyncDistance),
+    avSyncHasFace: typeof data.avSyncHasFace === 'boolean' ? data.avSyncHasFace : undefined,
+    avSyncTrackCount:
+      typeof data.avSyncTrackCount === 'number' && Number.isFinite(data.avSyncTrackCount)
+        ? data.avSyncTrackCount
+        : undefined,
+    avSyncAdvisoryOnly: data.avSyncAdvisoryOnly === true,
+    avSyncStatus:
+      data.avSyncStatus === 'available' ||
+      data.avSyncStatus === 'no_track' ||
+      data.avSyncStatus === 'unavailable'
+        ? data.avSyncStatus
+        : undefined,
+    avSyncInterpretation:
+      typeof data.avSyncInterpretation === 'string' ? data.avSyncInterpretation : null,
+    avSyncModelVersion:
+      typeof data.avSyncModelVersion === 'string' ? data.avSyncModelVersion : null,
+    avSyncProvider: typeof data.avSyncProvider === 'string' ? data.avSyncProvider : null,
     processingTimeMs:
       typeof data.processingTimeMs === 'number' ? Math.round(data.processingTimeMs) : null,
     explanation:
@@ -126,6 +151,41 @@ export function normalizeServerDetectionResponse(
       : undefined,
     heatmapUrl: typeof data.heatmapUrl === 'string' ? data.heatmapUrl : undefined,
     rawResponse: data,
+  };
+}
+
+export function buildServerPdfReportPayload(result: AnalysisResult): Record<string, unknown> {
+  return {
+    id: result.id,
+    fileName: result.fileName,
+    mediaType: result.mediaType,
+    modalityMode: result.modalityMode,
+    fileSizeBytes: result.fileSizeBytes ?? null,
+    sha256: result.sha256 ?? null,
+    sourceUrl: result.sourceUrl ?? null,
+    modelStatus: result.modelStatus,
+    classification: result.classification,
+    realProbability: result.realProbability,
+    fakeProbability: result.fakeProbability,
+    confidence: result.confidence,
+    visualScore: result.visualScore,
+    audioScore: result.audioScore,
+    avSyncScore: result.avSyncScore,
+    avSyncOffsetMs: result.avSyncOffsetMs ?? null,
+    avSyncOffsetFrames: result.avSyncOffsetFrames ?? null,
+    avSyncConfidence: result.avSyncConfidence ?? null,
+    avSyncDistance: result.avSyncDistance ?? null,
+    avSyncHasFace: result.avSyncHasFace ?? null,
+    avSyncTrackCount: result.avSyncTrackCount ?? null,
+    avSyncAdvisoryOnly: result.avSyncAdvisoryOnly ?? false,
+    avSyncStatus: result.avSyncStatus ?? null,
+    avSyncInterpretation: result.avSyncInterpretation ?? null,
+    avSyncModelVersion: result.avSyncModelVersion ?? null,
+    avSyncProvider: result.avSyncProvider ?? null,
+    processingTimeMs: result.processingTimeMs,
+    explanation: result.explanation,
+    geminiContextSummary: result.geminiContext?.summary ?? result.geminiContextSummary ?? null,
+    timestamp: result.timestamp,
   };
 }
 

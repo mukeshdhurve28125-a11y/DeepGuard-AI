@@ -152,6 +152,17 @@ export interface AnalysisResult {
   visualScore: number | null;
   audioScore: number | null;
   avSyncScore: number | null;
+  avSyncOffsetMs?: number | null;
+  avSyncOffsetFrames?: number | null;
+  avSyncConfidence?: number | null;
+  avSyncDistance?: number | null;
+  avSyncHasFace?: boolean;
+  avSyncTrackCount?: number;
+  avSyncAdvisoryOnly?: boolean;
+  avSyncStatus?: 'available' | 'no_track' | 'unavailable';
+  avSyncInterpretation?: string | null;
+  avSyncModelVersion?: string | null;
+  avSyncProvider?: string | null;
   processingTimeMs: number | null;
   explanation: string;
   unavailableModalities?: UnavailableModalityDetail[];

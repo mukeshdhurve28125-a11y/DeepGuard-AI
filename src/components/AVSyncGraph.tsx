@@ -72,7 +72,8 @@ export function AVSyncGraph({ series }: AVSyncGraphProps) {
       ) : (
         <p className="mt-4 text-xs leading-relaxed text-[#94A3B8]">
           Time-series audio-visual correlation vectors were not returned in this backend payload.
-          Overall AV sync score is displayed in the modality breakdown above when available.
+          The measured offset, SyncNet confidence, and distance are shown in the modality breakdown
+          above when available.
         </p>
       )}
     </div>

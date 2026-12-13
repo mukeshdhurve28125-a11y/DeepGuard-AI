@@ -201,12 +201,92 @@ export function ResultCard({ result, onOpenFullResults, onOpenReport }: ResultCa
           score={result.audioScore}
           icon={AudioWaveform}
         />
-        <ScoreCard
-          title="Audio-Visual Sync"
-          subtitle="Lip-Motion & Acoustic Alignment"
-          score={result.avSyncScore}
-          icon={Activity}
-        />
+        <div className="rounded-xl border border-slate-800/90 bg-[#141F30] p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold text-[#F8FAFC]">Audio-Visual Sync</h4>
+              <p className="mt-0.5 text-xs text-[#94A3B8]">Lip-Motion &amp; Acoustic Alignment</p>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-[#101827] text-[#10B981]">
+              <Activity className="h-4 w-4" />
+            </div>
+          </div>
+
+          {result.mediaType !== 'video' ? (
+            <p className="mt-5 rounded-lg border border-slate-800 bg-[#101827] px-3.5 py-3 text-xs text-[#94A3B8]">
+              Lip-sync analysis requires a video with audio.
+            </p>
+          ) : result.avSyncStatus === 'available' &&
+            typeof result.avSyncOffsetMs === 'number' &&
+            Number.isFinite(result.avSyncOffsetMs) ? (
+            <>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-800 bg-[#101827] p-3">
+                  <p className="text-[11px] text-[#94A3B8]">Measured Offset</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#F8FAFC]">
+                    {result.avSyncOffsetMs > 0 ? '+' : ''}
+                    {result.avSyncOffsetMs.toFixed(2)} ms
+                  </p>
+                  {typeof result.avSyncOffsetFrames === 'number' &&
+                    Number.isFinite(result.avSyncOffsetFrames) && (
+                      <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                        {result.avSyncOffsetFrames.toFixed(2)} frames
+                      </p>
+                    )}
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#101827] p-3">
+                  <p className="text-[11px] text-[#94A3B8]">SyncNet Confidence</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#F8FAFC]">
+                    {typeof result.avSyncConfidence === 'number' &&
+                    Number.isFinite(result.avSyncConfidence)
+                      ? result.avSyncConfidence.toFixed(4)
+                      : 'Unavailable'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">Raw model value</p>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#101827] p-3">
+                  <p className="text-[11px] text-[#94A3B8]">SyncNet Distance</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#F8FAFC]">
+                    {typeof result.avSyncDistance === 'number' &&
+                    Number.isFinite(result.avSyncDistance)
+                      ? result.avSyncDistance.toFixed(4)
+                      : 'Unavailable'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">Raw model value</p>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#101827] p-3">
+                  <p className="text-[11px] text-[#94A3B8]">Face Tracks</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#F8FAFC]">
+                    {typeof result.avSyncTrackCount === 'number'
+                      ? result.avSyncTrackCount
+                      : 'Unavailable'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                    {result.avSyncHasFace === true
+                      ? 'Face detected'
+                      : result.avSyncHasFace === false
+                        ? 'No face detected'
+                        : 'Face status unavailable'}
+                  </p>
+                </div>
+              </div>
+              <p className="mt-3 text-xs text-[#94A3B8]">
+                {result.avSyncInterpretation || 'Offset is estimated at 25 FPS (40 ms per frame).'}
+                {' '}Advisory only; not used for the fake/real verdict. Confidence and distance are
+                raw model values, not percentages.
+              </p>
+            </>
+          ) : (
+            <div className="mt-5 rounded-lg border border-slate-800 bg-[#101827] px-3.5 py-3">
+              <p className="text-xs text-[#94A3B8]">
+                {result.avSyncInterpretation ||
+                  (result.avSyncStatus === 'no_track'
+                    ? 'No sustained face track was available for lip-sync analysis.'
+                    : 'SyncNet measurements were not returned for this video.')}
+              </p>
+            </div>
+          )}
+        </div>
         <ConfidenceCard
           realProbability={result.realProbability}
           fakeProbability={result.fakeProbability}
