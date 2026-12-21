@@ -351,7 +351,7 @@ DeepGuard AI follows a modular, multimodal client-server architecture. The front
 ## 12. System Architecture
 
 <p align="center">
-  <img src="./docs/images/system-architecture.png"
+  <img src="./docs/images/System Architecture.png"
        alt="DeepGuard AI Complete System Architecture"
        width="100%">
 </p>
@@ -361,7 +361,7 @@ DeepGuard AI follows a modular, multimodal client-server architecture. The front
 </p>
 
 <p align="center">
-  <img src="./docs/images/system-architecture1.png"
+  <img src="./docs/images/Short Architecture.png"
        alt="DeepGuard AI Short System Architecture"
        width="100%">
 </p>
