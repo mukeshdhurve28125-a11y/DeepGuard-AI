@@ -347,29 +347,27 @@ The following table describes the important files and directories used in the pr
 
 DeepGuard AI follows a modular, multimodal client-server architecture. The frontend, backend, inference API, deep learning models, and cloud services work together to provide multimedia analysis.
 
-### 12.1 System Architecture Diagram
 
-The following diagram illustrates the complete architecture and communication flow of DeepGuard AI.
+## 12. System Architecture
 
 <p align="center">
-  <img
-    src="docs/images/system-architecture.png"
-    alt="DeepGuard AI - Complete System Architecture Diagram"
-    width="100%"
-  />
-
-</p>
-<p align="center">
-  <img
-    src="docs/images/system-architecture1.png"
-    alt="DeepGuard AI - Short System Architecture Diagram"
-    width="100%"
-  />
-  
+  <img src="./docs/images/system-architecture.png"
+       alt="DeepGuard AI Complete System Architecture"
+       width="100%">
 </p>
 
 <p align="center">
-  <b>Figure 1: DeepGuard AI System Architecture</b>
+  <b>Figure 1: Complete DeepGuard AI System Architecture</b>
+</p>
+
+<p align="center">
+  <img src="./docs/images/system-architecture1.png"
+       alt="DeepGuard AI Short System Architecture"
+       width="100%">
+</p>
+
+<p align="center">
+  <b>Figure 2: Short System Architecture</b>
 </p>
 
 ### 12.2 Architecture Components
